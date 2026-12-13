@@ -48,7 +48,7 @@ async function getStreams(type, id) {
     const hashes = new Set();
     for (const item of remote) {
         const entry = {
-            name: 'Fusion | ' + item.providerName,
+            name: item.providerName,
             title: String(item.title || item.description || item.name || 'Vídeo').slice(0,500)
         };
         if (validURL(item.url)) streams.push({...entry,url:item.url});
@@ -72,7 +72,7 @@ async function getStreams(type, id) {
         });
 
         streams.push({
-            name: "Fusion | BitTorrent",
+            name: "BitTorrent",
             title: item.title || "Streaming progressivo",
             url: `${BASE}/media/${token}/video`
         });
