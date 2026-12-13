@@ -16,12 +16,21 @@ export function describeProbe(streams, format, name) {
     const details=`Contêiner: ${container}; vídeo: ${safe(v?.codec_name)}, ${safe(v?.width)}x${safe(v?.height)}, pixels ${safe(v?.pix_fmt)}, nível ${safe(v?.level)}; áudio: ${a ? safe(a.codec_name) : 'ausente'}`;
     const reasons=[];
     if (!(format?.format_name || '').split(',').includes(/\.mkv$/i.test(name)?'matroska':'mov')) reasons.push('contêiner não aceito');
-    if (v?.codec_name!=='h264') reasons.push('vídeo diferente de H.264');
-    if (v?.pix_fmt!=='yuv420p') reasons.push('formato de pixels diferente de yuv420p');
+    if (v?.codec_name==='h264') {
+        if (v.pix_fmt!=='yuv420p') reasons.push('formato de pixels H.264 diferente de yuv420p');
+        if (v.level>42) reasons.push('nível H.264 acima de 4.2');
+    } else if (v?.codec_name==='hevc') {
+        const profile = {Main: 'yuv420p', 'Main 10': 'yuv420p10le'};
+        if (!Object.hasOwn(profile,v.profile) || v.pix_fmt!==profile[v.profile]) {
+            reasons.push('perfil ou formato de pixels HEVC incompatível');
+        }
+        if (!(v.level>0 && v.level<=153)) reasons.push('nível HEVC inválido ou acima de 5.1');
+    } else {
+        reasons.push('vídeo diferente de H.264 ou HEVC');
+    }
     if (v?.width>1920 || v?.height>1080) reasons.push('resolução acima de 1080p');
-    if (v?.level>42) reasons.push('nível H.264 acima de 4.2');
     if (a && !['aac','ac3','eac3','mp3'].includes(a.codec_name)) reasons.push('codec de áudio não aceito');
-    return {details, reasons, codec:'H.264 / '+(a?.codec_name?.toUpperCase() || 'sem áudio')};
+    return {details, reasons, codec:(v?.codec_name==='hevc'?'HEVC':'H.264')+' / '+(a?.codec_name?.toUpperCase() || 'sem áudio')};
 }
 
 // Permit seeks to the MP4 index without downloading the entire file.
@@ -49,7 +58,7 @@ export async function probe(file) {
         const {stdout}=await promisify(execFile)('ffprobe',[
             '-v','error','-protocol_whitelist','tcp,http','-format_whitelist','mov,matroska',
             '-probesize','2097152','-analyzeduration','2000000',
-            '-show_entries','format=format_name:stream=codec_type,codec_name,width,height,pix_fmt,level:stream_disposition=default,attached_pic',
+            '-show_entries','format=format_name:stream=codec_type,codec_name,profile,width,height,pix_fmt,level:stream_disposition=default,attached_pic',
             '-of','json','http://127.0.0.1:'+server.address().port+route
         ],{timeout:30000,killSignal:'SIGKILL',maxBuffer:262144});
         const {streams,format}=JSON.parse(stdout);

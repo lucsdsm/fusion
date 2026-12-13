@@ -35,9 +35,18 @@ const video={codec_type:'video',codec_name:'h264',pix_fmt:'yuv420p',width:1920,h
 const audio={codec_type:'audio',codec_name:'aac'};
 assert.deepEqual(describeProbe([video,audio],{format_name:'mov,mp4'},'video.mp4').reasons,[]);
 const rejected=describeProbe([{...video,codec_name:'hevc',width:3840,height:2160}, {...audio,codec_name:'dts'}],{format_name:'matroska'},'video.mkv');
-assert(rejected.reasons.includes('vídeo diferente de H.264'));
+assert(rejected.reasons.includes('perfil ou formato de pixels HEVC incompatível'));
 assert(rejected.reasons.includes('resolução acima de 1080p'));
 assert(rejected.reasons.includes('codec de áudio não aceito'));
+const hevc={...video,codec_name:'hevc',profile:'Main 10',height:800,pix_fmt:'yuv420p10le',level:120};
+const mkv={format_name:'matroska,webm'};
+const main10=describeProbe([hevc,{...audio,codec_name:'eac3'}],mkv,'video.mkv');
+assert.deepEqual(main10.reasons,[]);
+assert.equal(main10.codec,'HEVC / EAC3');
+assert.deepEqual(describeProbe([{...hevc,level:156}],mkv,'video.mkv').reasons,
+    ['nível HEVC inválido ou acima de 5.1']);
+assert.deepEqual(describeProbe([{...video,level:43}],mkv,'video.mkv').reasons,
+    ['nível H.264 acima de 4.2']);
 for(let i=0;i<55;i++) playbackLog.record('evento '+i);
 assert.equal(playbackLog.recent().length,50);
 assert.equal(playbackLog.recent()[0].message,'evento 54');
