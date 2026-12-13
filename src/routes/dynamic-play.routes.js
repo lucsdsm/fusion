@@ -1,6 +1,7 @@
 
 const fs = require("node:fs/promises");
 const { verify } = require("../services/media.service");
+const playbackLog = require("../services/playback-log");
 
 async function handleDynamicPlay(req, res, pathname) {
     if (!["GET", "HEAD"].includes(req.method)) {
@@ -16,6 +17,8 @@ async function handleDynamicPlay(req, res, pathname) {
         return res.end();
     }
 
+    playbackLog.record(`Requisição ${req.method} de vídeo${req.headers.range ? ' com Range' : ''}.`);
+
     let source;
     if (media.hash) {
         const {getProviders}=require('../services/provider.service');
@@ -26,7 +29,10 @@ async function handleDynamicPlay(req, res, pathname) {
         source=registry.find(item=>item.enabled && item.id===media.sourceId &&
             /^[a-zA-Z0-9_.-]+\.torrent$/.test(item.torrentFile));
     }
-    if (!source) return res.writeHead(404).end();
+    if (!source) {
+        playbackLog.record('Resposta HTTP 404: fonte não encontrada ou desativada.');
+        return res.writeHead(404).end();
+    }
 
     const engine = await import(
         "../engine/torrent.service.mjs"
@@ -54,6 +60,7 @@ async function handleDynamicPlay(req, res, pathname) {
         clearTimeout(timer);
 
         timer = setTimeout(() => {
+            playbackLog.record('Transmissão interrompida: 60 segundos sem dados.');
             failed=true; res.destroy();
         }, 60000);
     }
@@ -87,6 +94,7 @@ async function handleDynamicPlay(req, res, pathname) {
                 );
 
             if (!range || (!range[1] && !range[2])) {
+                playbackLog.record('Resposta HTTP 416: Range inválido.');
                 res.writeHead(416, {
                     "Content-Range": `bytes */${size}`
                 });
@@ -108,6 +116,7 @@ async function handleDynamicPlay(req, res, pathname) {
                 start >= size ||
                 start > end
             ) {
+                playbackLog.record('Resposta HTTP 416: Range fora do arquivo.');
                 res.writeHead(416, {
                     "Content-Range": `bytes */${size}`
                 });
@@ -123,12 +132,13 @@ async function handleDynamicPlay(req, res, pathname) {
         headers["Content-Length"] = end - start + 1;
 
         res.writeHead(status, headers);
+        playbackLog.record(`Resposta HTTP ${status}: ${req.method}, ${headers['Content-Length']} bytes${status === 206 ? ', intervalo parcial' : ''}.`);
 
         if (req.method === "HEAD") return res.end();
 
         stream = video.createReadStream({start, end});
 
-        stream.on("error", () => { failed=true; res.destroy(); });
+        stream.on("error", () => { playbackLog.record('Falha de leitura durante a transmissão.'); failed=true; res.destroy(); });
         if (end===0) {
             refreshTimeout();
             stream.once("data",chunk=>res.end(chunk.subarray(0,1)));
@@ -140,6 +150,7 @@ async function handleDynamicPlay(req, res, pathname) {
         stream.pipe(res);
 
     } catch (error) {
+        playbackLog.record(`Falha ao preparar resposta: HTTP ${error.status || 503}.`);
         failed=true;
         if (res.destroyed) return;
 

@@ -5,157 +5,507 @@
 <meta name="referrer" content="no-referrer">
 <title>Fusion · Painel</title>
 <style>
-*{box-sizing:border-box}
-:root{--ink:#171923;--muted:#646978;--line:#e4e6ec;--blue:#384bea;--paper:white;--bg:#f7f8fa;--good:#087653;--bad:#b53140}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;letter-spacing:-.015em}
-main,header{width:min(920px,92%);margin:auto}
-header,.line,.actions,.brand,.badge{display:flex;align-items:center;gap:12px}
-header,.line{justify-content:space-between}
-header{height:86px;border-bottom:1px solid var(--line)}
-.brand{font-size:19px;font-weight:720;letter-spacing:-.045em}
-svg{color:var(--blue)}
-.badge{font-size:13px;gap:7px;color:var(--muted)}
-.badge:before{content:"";height:7px;width:7px;border-radius:50%;background:currentColor}
-.good{color:var(--good)}.danger,#error{color:var(--bad)}
-h1,h2,p{margin:0}
-h1{font-size:clamp(30px,5vw,42px);letter-spacing:-.055em;font-weight:630;margin:44px 0 24px}
-h2{font-size:19px;letter-spacing:-.035em;font-weight:650}
-small,footer,.sub,summary{color:var(--muted);font-size:13px}
-.grid{display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
-section,dialog{padding:26px;background:var(--paper);border:1px solid var(--line);border-radius:18px;color:inherit;min-width:0}
-section .label{font-size:14px;color:var(--muted);font-weight:510}
-.value{font-size:26px;line-height:1.25;font-weight:620;letter-spacing:-.045em;margin:18px 0 6px}
-.value small{letter-spacing:0;font-weight:450}
-#title,.identity{overflow-wrap:anywhere;min-width:0}
-progress{display:block;width:100%;height:5px;margin:16px 0;border:0;border-radius:6px;background:var(--line);accent-color:var(--blue);overflow:hidden}
-progress::-webkit-progress-bar{background:var(--line)}
-progress::-webkit-progress-value{background:var(--blue)}
-[hidden]{display:none!important}
-.sources{margin-top:16px;padding-bottom:10px}
-#providers{margin-top:22px}
-.provider{border-top:1px solid var(--line);padding:18px 0;display:flex;align-items:center;gap:16px}
-.identity{flex:1}.identity small{display:block;margin-top:3px}
-.actions{gap:6px}
-button,input{font:inherit;color:inherit;border:1px solid var(--line);background:transparent;border-radius:10px;padding:10px 15px}
-button{cursor:pointer;font-size:14px;font-weight:550;transition:background .15s}
-button:hover{background:var(--bg)}
-.primary{color:white;background:var(--blue);border-color:transparent}
-.primary:hover{background:#2939c5}
-button:disabled{opacity:.55;cursor:wait}
-.danger{border-color:transparent}
-dialog{width:min(440px,92%);box-shadow:0 20px 80px #10132e26}
-dialog::backdrop{background:#11162c55;backdrop-filter:blur(4px)}
-label,input{display:block;width:100%}label{margin:20px 0;font-weight:550;font-size:14px}
-input{margin-top:6px;font-weight:400;padding:12px;font-size:16px}
-:focus-visible{outline:3px solid #8995ff;outline-offset:3px}
-form .actions{justify-content:flex-end;margin-top:22px}
-footer{padding:24px 0 48px}summary{cursor:pointer}
-#message:not(:empty),#error:not(:empty),details p,#metrics:not(:empty){margin-top:14px}
-@media(max-width:680px){.grid{grid-template-columns:1fr;gap:12px}header{height:68px}h1{margin:26px 0 16px}section{padding:19px}.provider{flex-wrap:wrap;gap:10px}.actions{width:100%}.identity{min-width:55%}button{padding:10px 12px}.sources{margin-top:12px}.sources .line{flex-wrap:wrap}}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--paper:#191b21;--bg:#111217;--line:#30333d;--ink:#f3f4fa;--muted:#abb0be;--good:#6cdbad;--bad:#ff909a;--blue:#5263f5}}
-</style>
-<header><div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="currentColor"/><path d="M9 13v6m5-11v16m5-13v10m5-7v4" stroke="white" stroke-width="2.6" stroke-linecap="round"/></svg>Fusion</div><span class="badge" id="health">Conectando</span></header>
-<main>
-<h1>Visão geral</h1>
-<div class="grid">
-<section><h2 class="label">Sessão BitTorrent</h2>
-<p class="value" id="state">—</p><p id="title" class="sub">Consultando o servidor…</p>
-<progress hidden id="bar" max="1" aria-label="Progresso do download"></progress>
-<p class="sub" id="metrics"></p></section>
-<section><h2 class="label">Cache em disco</h2>
-<p class="value"><span id="used">—</span> <small>de 15 GiB</small></p>
-<progress id="space" max="15" value="0" aria-label="Espaço utilizado"></progress>
-<p class="sub" id="free"></p></section>
-</div>
-<section class="sources"><div class="line"><h2>Provedores <small id="count"></small></h2>
-<button class="primary" id="new">＋ Adicionar</button></div>
-<p id="message" role="status"></p><div id="providers"></div></section>
-<footer><details><summary>Limites de reprodução</summary><p>Uma sessão BitTorrent por vez. O cache é limpo após 10 minutos sem requisições. Reprodução direta, sem transcodificação.</p></details></footer>
-</main>
-<dialog id="modal" aria-labelledby="heading"><form id="form">
-<h2 id="heading">Adicionar provedor</h2>
-<label>Nome<input id="name" required maxlength="100" autofocus placeholder="Minha fonte"></label>
-<label>URL do manifesto<input type="url" id="url" required placeholder="https://exemplo.com/manifest.json" autocomplete="off"></label>
-<p class="sub">Ao adicionar, você autoriza as consultas a este provedor.</p>
-<p id="error" role="alert"></p><div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary" id="save">Adicionar</button></div>
-</form></dialog>
-<script>
-const $=id=>document.getElementById(id);
-const put=(id,value)=>$(id).textContent=value;
-const base=location.pathname.replace(/\/$/, '')+'/';
-$('new').onclick=()=>{put('error','');$('modal').showModal()};
-$('cancel').onclick=()=>$('modal').close();
-function button(label,fn,style=''){
-    const b=document.createElement('button');
-    b.textContent=label;b.onclick=fn;b.className=style;
-    return b;
-}
-function render(items){
-    put('count',items.length);
-    const list=$('providers');
-    list.replaceChildren();
-    if(!items.length) list.append('Nenhum provedor cadastrado.');
-    for(const p of items){
-        const row=document.createElement('div'),identity=document.createElement('div');
-        row.className='provider';identity.className='identity';
-        const name=document.createElement('strong'),domain=document.createElement('small');
-        name.textContent=p.name;
-        try{domain.textContent=new URL(p.url).hostname}catch{domain.textContent='URL inválida'}
-        identity.append(name,domain);
-        const status=document.createElement('span'),actions=document.createElement('div');
-        status.className='badge'+(p.enabled?' good':'');
-        status.textContent=p.enabled?'Habilitado':'Desativado';
-        actions.className='actions';
-        actions.append(button(p.enabled?'Desativar':'Ativar',()=>request({action:'toggle',id:p.id})),
-            button('Excluir',()=>{if(confirm('Excluir o provedor '+p.name+'?'))request({action:'delete',id:p.id})},'danger'));
-        row.append(identity,status,actions);list.append(row);
+    * {
+        box-sizing: border-box
     }
-}
-async function request(body){
-    const controls=document.querySelectorAll('#providers button,#save,#new');
-    controls.forEach(b=>b.disabled=true);
-    put('message','');put('error','');
-    try{
-        const res=await fetch(base+'providers',body?{method:'POST',headers:{'Content-Type':'application/json','X-Admin-Request':'1'},body:JSON.stringify(body)}:{});
-        const data=await res.json();
-        if(!res.ok)throw Error(data.error||'Falha na operação');
-        render(data);
-        if(body?.action==='add'){$('form').reset();$('modal').close()}
-    }catch(e){put($('modal').open?'error':'message',e.message)}
-    finally{controls.forEach(b=>b.disabled=false)}
-}
-$('form').onsubmit=e=>{e.preventDefault();request({action:'add',name:$('name').value.trim(),url:$('url').value.trim()})};
-const number=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:1});
-function bytes(n){
-    const i=Math.min(3,Math.floor(Math.log(Math.max(1,n))/Math.log(1024)));
-    return number(n/1024**i)+' '+['B','KiB','MiB','GiB'][i];
-}
-let expiry=0;
-function countdown(){
-    if(!expiry)return;
-    const n=Math.max(0,Math.ceil((expiry-Date.now())/1000));
-    put('metrics',n?'Limpeza em '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):'Finalizando sessão…');
-}
-async function update(){
-    expiry=0;
-    try{
-        const res=await fetch(base+'stats',{cache:'no-store',signal:AbortSignal.timeout(8000)});
-        if(!res.ok)throw Error();
-        const {streaming:s,cache:c}=await res.json();
-        put('health','Online');$('health').className='badge good';
-        put('state',({idle:'Sem sessão',preparing:'Preparando',serving:'Transmitindo',waiting:'Em espera'})[s.state]);
-        put('title',s.active?s.title||'Buscando metadados…':s.lastError||'Nenhuma mídia em reprodução.');
-        $('bar').hidden=s.state!=='serving';$('bar').value=s.progress;
-        put('metrics',s.state==='serving'?number(s.progress*100)+'% baixado · '+bytes(s.downloadSpeed)+'/s · '+s.peers+' pares · '+s.codec:'');
-        if(s.state==='waiting'){expiry=Date.now()+s.idleSeconds*1000;countdown()}
-        put('used',bytes(c.diskBytes));$('space').value=c.diskBytes/1024**3;
-        put('free',number(c.availableDiskGB)+' GiB livres no servidor');
-    }catch{
-        put('health','Sem conexão');$('health').className='badge danger';
-        put('state','Indisponível');put('title','Tentando reconectar…');put('metrics','');
-        $('bar').hidden=true;put('used','—');put('free','');$('space').value=0;
-    }finally{setTimeout(update,5000)}
-}
-request();update();setInterval(countdown,1000);
+
+    :root {
+        --ink: #171923;
+        --muted: #646978;
+        --line: #e4e6ec;
+        --blue: #384bea;
+        --paper: white;
+        --bg: #f7f8fa;
+        --good: #087653;
+        --bad: #b53140
+    }
+
+    body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font: 15px/1.5 system-ui, sans-serif;
+        letter-spacing: -.015em
+    }
+
+    main,
+    header {
+        width: min(920px, 92%);
+        margin: auto
+    }
+
+    header,
+    .line,
+    .actions,
+    .brand,
+    .badge {
+        display: flex;
+        align-items: center;
+        gap: 12px
+    }
+
+    header,
+    .line {
+        justify-content: space-between
+    }
+
+    header {
+        height: 86px;
+    }
+
+    .brand {
+        font-size: 19px;
+        font-weight: 720;
+        letter-spacing: -.045em
+    }
+
+    svg {
+        color: var(--blue)
+    }
+
+    .badge {
+        font-size: 13px;
+        gap: 7px;
+        color: var(--muted)
+    }
+
+    .badge:before {
+        content: "";
+        height: 7px;
+        width: 7px;
+        border-radius: 50%;
+        background: currentColor
+    }
+
+    .good {
+        color: var(--good)
+    }
+
+    .danger,
+    #error {
+        color: var(--bad)
+    }
+
+    h1,
+    h2,
+    p {
+        margin: 0
+    }
+
+    h1 {
+        font-size: clamp(30px, 5vw, 42px);
+        letter-spacing: -.055em;
+        font-weight: 630;
+        margin: 44px 0 24px
+    }
+
+    h2 {
+        font-size: 19px;
+        letter-spacing: -.035em;
+        font-weight: 650
+    }
+
+    small,
+    footer,
+    .sub,
+    summary {
+        color: var(--muted);
+        font-size: 13px
+    }
+
+    .grid {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 16px
+    }
+
+    section,
+    dialog {
+        padding: 26px;
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        color: inherit;
+        min-width: 0
+    }
+
+    section .label {
+        font-size: 14px;
+        color: var(--muted);
+        font-weight: 510
+    }
+
+    .value {
+        font-size: 26px;
+        line-height: 1.25;
+        font-weight: 620;
+        letter-spacing: -.045em;
+        margin: 18px 0 6px
+    }
+
+    .value small {
+        letter-spacing: 0;
+        font-weight: 450
+    }
+
+    #title,
+    .identity {
+        overflow-wrap: anywhere;
+        min-width: 0
+    }
+
+    progress {
+        display: block;
+        width: 100%;
+        height: 5px;
+        margin: 16px 0;
+        border: 0;
+        border-radius: 6px;
+        background: var(--line);
+        accent-color: var(--blue);
+        overflow: hidden
+    }
+
+    progress::-webkit-progress-bar {
+        background: var(--line)
+    }
+
+    progress::-webkit-progress-value {
+        background: var(--blue)
+    }
+
+    [hidden] {
+        display: none !important
+    }
+
+    .sources {
+        margin-top: 16px;
+        padding-bottom: 10px
+    }
+
+    .log { margin-top: 16px }
+    .log ol { padding-left: 0; list-style: none; margin: 16px 0 0 }
+    .log li { border-top: 1px solid var(--line); padding: 9px 0; overflow-wrap: anywhere }
+    .log time { color: var(--muted); margin-right: 10px; font-size: 13px }
+
+    #providers {
+        margin-top: 22px
+    }
+
+    .provider {
+        border-top: 1px solid var(--line);
+        padding: 18px 0;
+        display: flex;
+        align-items: center;
+        gap: 16px
+    }
+
+    .identity {
+        flex: 1
+    }
+
+    .identity small {
+        display: block;
+        margin-top: 3px
+    }
+
+    .actions {
+        gap: 6px
+    }
+
+    button,
+    input {
+        font: inherit;
+        color: inherit;
+        border: 1px solid var(--line);
+        background: transparent;
+        border-radius: 10px;
+        padding: 10px 15px
+    }
+
+    button {
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 550;
+        transition: background .15s
+    }
+
+    button:hover {
+        background: var(--bg)
+    }
+
+    .primary {
+        color: white;
+        background: var(--blue);
+        border-color: transparent
+    }
+
+    .primary:hover {
+        background: #2939c5
+    }
+
+    button:disabled {
+        opacity: .55;
+        cursor: wait
+    }
+
+    .danger {
+        border-color: transparent
+    }
+
+    dialog {
+        width: min(440px, 92%);
+        box-shadow: 0 20px 80px #10132e26
+    }
+
+    dialog::backdrop {
+        background: #11162c55;
+        backdrop-filter: blur(4px)
+    }
+
+    label,
+    input {
+        display: block;
+        width: 100%
+    }
+
+    label {
+        margin: 20px 0;
+        font-weight: 550;
+        font-size: 14px
+    }
+
+    input {
+        margin-top: 6px;
+        font-weight: 400;
+        padding: 12px;
+        font-size: 16px
+    }
+
+    :focus-visible {
+        outline: 3px solid #8995ff;
+        outline-offset: 3px
+    }
+
+    form .actions {
+        justify-content: flex-end;
+        margin-top: 22px
+    }
+
+    footer {
+        padding: 24px 0 48px
+    }
+
+    summary {
+        cursor: pointer
+    }
+
+    #message:not(:empty),
+    #error:not(:empty),
+    details p,
+    #metrics:not(:empty) {
+        margin-top: 14px
+    }
+
+    @media(max-width:680px) {
+        .grid {
+            grid-template-columns: 1fr;
+            gap: 12px
+        }
+
+        header {
+            height: 68px
+        }
+
+        h1 {
+            margin: 26px 0 16px
+        }
+
+        section {
+            padding: 19px
+        }
+
+        .provider {
+            flex-wrap: wrap;
+            gap: 10px
+        }
+
+        .actions {
+            width: 100%
+        }
+
+        .identity {
+            min-width: 55%
+        }
+
+        button {
+            padding: 10px 12px
+        }
+
+        .sources {
+            margin-top: 12px
+        }
+
+        .sources .line {
+            flex-wrap: wrap
+        }
+    }
+
+    @media(prefers-color-scheme:dark) {
+        :root {
+            color-scheme: dark;
+            --paper: #191b21;
+            --bg: #111217;
+            --line: #30333d;
+            --ink: #f3f4fa;
+            --muted: #abb0be;
+            --good: #6cdbad;
+            --bad: #ff909a;
+            --blue: #5263f5
+        }
+    }
+</style>
+<header>
+    <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="10" fill="currentColor" />
+            <path d="M9 13v6m5-11v16m5-13v10m5-7v4" stroke="white" stroke-width="2.6" stroke-linecap="round" />
+        </svg>Fusion</div><span class="badge" id="health">Conectando</span>
+</header>
+<main>
+    <h1>Visão geral</h1>
+    <div class="grid">
+        <section>
+            <h2 class="label">Sessão BitTorrent</h2>
+            <p class="value" id="state">—</p>
+            <p id="title" class="sub">Consultando o servidor…</p>
+            <progress hidden id="bar" max="1" aria-label="Progresso do download"></progress>
+            <p class="sub" id="metrics"></p>
+        </section>
+        <section>
+            <h2 class="label">Cache em disco</h2>
+            <p class="value"><span id="used">—</span> <small>de 15 GiB</small></p>
+            <progress id="space" max="15" value="0" aria-label="Espaço utilizado"></progress>
+            <p class="sub" id="free"></p>
+        </section>
+    </div>
+    <section class="sources">
+        <div class="line">
+            <h2>Provedores <small id="count"></small></h2>
+            <button class="primary" id="new">＋ Adicionar</button>
+        </div>
+        <p id="message" role="status"></p>
+        <div id="providers"></div>
+    </section>
+    <section class="log">
+        <h2>Diagnóstico de reprodução</h2>
+        <p class="sub">Últimos 50 eventos, mantidos em memória até o servidor reiniciar. Atualização automática.</p>
+        <ol id="playback-log"><li>Aguardando eventos de reprodução.</li></ol>
+    </section>
+    <footer>
+        <details>
+            <summary>Limites de reprodução</summary>
+            <p>Uma sessão BitTorrent por vez. O cache é limpo após 10 minutos sem requisições. Reprodução direta, sem
+                transcodificação.</p>
+        </details>
+    </footer>
+</main>
+<dialog id="modal" aria-labelledby="heading">
+    <form id="form">
+        <h2 id="heading">Adicionar provedor</h2>
+        <label>Nome<input id="name" required maxlength="100" autofocus placeholder="Minha fonte"></label>
+        <label>URL do manifesto<input type="url" id="url" required placeholder="https://exemplo.com/manifest.json"
+                autocomplete="off"></label>
+        <p class="sub">Ao adicionar, você autoriza as consultas a este provedor.</p>
+        <p id="error" role="alert"></p>
+        <div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary"
+                id="save">Adicionar</button></div>
+    </form>
+</dialog>
+<script>
+    const $ = id => document.getElementById(id);
+    const put = (id, value) => $(id).textContent = value;
+    const base = location.pathname.replace(/\/$/, '') + '/';
+    $('new').onclick = () => { put('error', ''); $('modal').showModal() };
+    $('cancel').onclick = () => $('modal').close();
+    function button(label, fn, style = '') {
+        const b = document.createElement('button');
+        b.textContent = label; b.onclick = fn; b.className = style;
+        return b;
+    }
+    function render(items) {
+        put('count', items.length);
+        const list = $('providers');
+        list.replaceChildren();
+        if (!items.length) list.append('Nenhum provedor cadastrado.');
+        for (const p of items) {
+            const row = document.createElement('div'), identity = document.createElement('div');
+            row.className = 'provider'; identity.className = 'identity';
+            const name = document.createElement('strong'), domain = document.createElement('small');
+            name.textContent = p.name;
+            try { domain.textContent = new URL(p.url).hostname } catch { domain.textContent = 'URL inválida' }
+            identity.append(name, domain);
+            const status = document.createElement('span'), actions = document.createElement('div');
+            status.className = 'badge' + (p.enabled ? ' good' : '');
+            status.textContent = p.enabled ? 'Habilitado' : 'Desativado';
+            actions.className = 'actions';
+            actions.append(button(p.enabled ? 'Desativar' : 'Ativar', () => request({ action: 'toggle', id: p.id })),
+                button('Excluir', () => { if (confirm('Excluir o provedor ' + p.name + '?')) request({ action: 'delete', id: p.id }) }, 'danger'));
+            row.append(identity, status, actions); list.append(row);
+        }
+    }
+    async function request(body) {
+        const controls = document.querySelectorAll('#providers button,#save,#new');
+        controls.forEach(b => b.disabled = true);
+        put('message', ''); put('error', '');
+        try {
+            const res = await fetch(base + 'providers', body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' }, body: JSON.stringify(body) } : {});
+            const data = await res.json();
+            if (!res.ok) throw Error(data.error || 'Falha na operação');
+            render(data);
+            if (body?.action === 'add') { $('form').reset(); $('modal').close() }
+        } catch (e) { put($('modal').open ? 'error' : 'message', e.message) }
+        finally { controls.forEach(b => b.disabled = false) }
+    }
+    $('form').onsubmit = e => { e.preventDefault(); request({ action: 'add', name: $('name').value.trim(), url: $('url').value.trim() }) };
+    const number = n => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    function bytes(n) {
+        const i = Math.min(3, Math.floor(Math.log(Math.max(1, n)) / Math.log(1024)));
+        return number(n / 1024 ** i) + ' ' + ['B', 'KiB', 'MiB', 'GiB'][i];
+    }
+    let expiry = 0;
+    function countdown() {
+        if (!expiry) return;
+        const n = Math.max(0, Math.ceil((expiry - Date.now()) / 1000));
+        put('metrics', n ? 'Limpeza em ' + Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0') : 'Finalizando sessão…');
+    }
+    async function update() {
+        expiry = 0;
+        try {
+            const res = await fetch(base + 'stats', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
+            if (!res.ok) throw Error();
+            const { streaming: s, cache: c, playbackLog = [] } = await res.json();
+            const log = $('playback-log'); log.replaceChildren();
+            if (!playbackLog.length) { const li = document.createElement('li'); li.textContent = 'Aguardando eventos de reprodução.'; log.append(li) }
+            for (const event of playbackLog) {
+                const li = document.createElement('li'), time = document.createElement('time');
+                time.dateTime = event.time; time.textContent = new Date(event.time).toLocaleString('pt-BR');
+                li.append(time, document.createTextNode(event.message)); log.append(li);
+            }
+            put('health', 'Online'); $('health').className = 'badge good';
+            put('state', ({ idle: 'Sem sessão', preparing: 'Preparando', serving: 'Transmitindo', waiting: 'Em espera' })[s.state]);
+            put('title', s.active ? s.title || 'Buscando metadados…' : s.lastError || 'Nenhuma mídia em reprodução.');
+            $('bar').hidden = s.state !== 'serving'; $('bar').value = s.progress;
+            put('metrics', s.state === 'serving' ? number(s.progress * 100) + '% baixado · ' + bytes(s.downloadSpeed) + '/s · ' + s.peers + ' pares · ' + s.codec : '');
+            if (s.state === 'waiting') { expiry = Date.now() + s.idleSeconds * 1000; countdown() }
+            put('used', bytes(c.diskBytes)); $('space').value = c.diskBytes / 1024 ** 3;
+            put('free', number(c.availableDiskGB) + ' GiB livres no servidor');
+        } catch {
+            put('health', 'Sem conexão'); $('health').className = 'badge danger';
+            put('state', 'Indisponível'); put('title', 'Tentando reconectar…'); put('metrics', '');
+            $('bar').hidden = true; put('used', '—'); put('free', ''); $('space').value = 0;
+        } finally { setTimeout(update, 5000) }
+    }
+    request(); update(); setInterval(countdown, 1000);
 </script>
+
 </html>

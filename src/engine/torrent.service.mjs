@@ -6,6 +6,7 @@ import dgram from 'node:dgram';
 import {probe} from './probe.mjs';
 import network from '../services/network.js';
 import cache from '../services/cache.service.js';
+import playbackLog from '../services/playback-log.js';
 
 const root=path.resolve('cache/downloads/dynamic');
 const limit=15*1024**3;
@@ -87,6 +88,8 @@ export function acquire(source) {
             dht:{socket:socket()},natUpnp:false,natPmp:false,maxConns:35,
             downloadLimit:5*1024**2,uploadLimit:512*1024});
         const s=session={identity,client,requests:0};
+        playbackLog.record('Iniciando busca de metadados do torrent.');
+        let stage='metadados';
         lastError=null;
         try {
             s.file=await new Promise((resolve,reject)=>{
@@ -122,10 +125,13 @@ export function acquire(source) {
                     }
                 });
             });
+            stage='análise do arquivo';
+            playbackLog.record('Arquivo de vídeo selecionado; iniciando análise de formato.');
             s.codec=await probe(s.file);
             if (s.failed) throw Error('Sessão encerrada');
             return lease(s);
         } catch(err) {
+            playbackLog.record('Falha na etapa '+stage+': '+(err.status===415 ? (stage==='metadados'?'arquivo ausente ou episódio ambíguo':'formato rejeitado') : err.status===507?'limite de armazenamento':err.killed?'análise excedeu o tempo limite':err.code==='ENOENT'?'FFprobe indisponível ou arquivo ausente':'falha de rede, metadados ou análise')+'.');
             lastError=({415:'Arquivo ou codec incompatível',507:'Limite de armazenamento'})[err.status] || 'Falha de metadados, rede ou análise';
             await close();
             throw err;

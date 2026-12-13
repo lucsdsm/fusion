@@ -208,6 +208,7 @@ async function handleAdmin(req, res, pathname) {
         return send(res, 200, {
             cache,
             streaming: engine.getStats(),
+            playbackLog: require('../services/playback-log').recent(),
             system: {
                 totalMemory: os.totalmem(),
                 freeMemory: os.freemem(),
