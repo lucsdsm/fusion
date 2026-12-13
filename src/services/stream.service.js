@@ -11,6 +11,7 @@ const {
 const BASE = require("../config").base;
 
 const {validURL} = require('./network');
+const {streamSuffix} = require('./stream-format');
 
 function remoteSource(item,type,id) {
     const hash = item.infoHash;
@@ -58,7 +59,7 @@ async function getStreams(type, id) {
         if (hashes.has(key)) continue;
         hashes.add(key);
         const token = sign({...source,exp:Date.now()+86400000});
-        streams.push({...entry,url:BASE+'/media/'+token+'/video'});
+        streams.push({...entry,url:BASE+'/media/'+token+'/video'+streamSuffix(source,item.behaviorHints?.filename || item.title)});
     }
 
     for (const item of registry) {
@@ -74,7 +75,7 @@ async function getStreams(type, id) {
         streams.push({
             name: "BitTorrent",
             title: item.title || "Streaming progressivo",
-            url: `${BASE}/media/${token}/video`
+            url: `${BASE}/media/${token}/video${streamSuffix({sourceId:item.id},item.title)}`
         });
     }
 

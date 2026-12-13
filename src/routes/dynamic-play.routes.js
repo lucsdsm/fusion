@@ -2,6 +2,7 @@
 const fs = require("node:fs/promises");
 const { verify } = require("../services/media.service");
 const playbackLog = require("../services/playback-log");
+const {rememberFormat} = require("../services/stream-format");
 
 async function handleDynamicPlay(req, res, pathname) {
     if (!["GET", "HEAD"].includes(req.method)) {
@@ -9,7 +10,7 @@ async function handleDynamicPlay(req, res, pathname) {
         return res.end();
     }
 
-    const match = /^\/media\/([^/]+)\/video$/.exec(pathname);
+    const match = /^\/media\/([^/]+)\/video(?:\.(?:mkv|mp4))?$/.exec(pathname);
     const media = match && verify(match[1]);
 
     if (!media) {
@@ -69,6 +70,7 @@ async function handleDynamicPlay(req, res, pathname) {
         if (res.destroyed) return;
         lease=await engine.acquire(source);
         const video=lease.video;
+        rememberFormat(media,video.name);
         if (closed) {
             return finish();
         }
