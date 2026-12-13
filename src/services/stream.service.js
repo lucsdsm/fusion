@@ -1,0 +1,90 @@
+const fs = require("node:fs/promises");
+
+const {
+    searchProviders
+} = require("./provider.service");
+
+const {
+    sign
+} = require("./media.service");
+
+const BASE = require("../config").base;
+
+const {validURL} = require('./network');
+
+function remoteSource(item,type,id) {
+    const hash = item.infoHash;
+    const idx = item.fileIdx ?? null;
+    if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash) ||
+        (idx !== null && (!Number.isSafeInteger(idx) || idx < 0))) return null;
+    return {hash:hash.toLowerCase(), fileIdx:idx, provider:item.providerId, type,id};
+}
+
+async function getStreams(type, id) {
+    const registry = JSON.parse(
+        await fs.readFile(
+            "data/approved-torrents.json", "utf8"
+        )
+    );
+
+    const local = JSON.parse(
+        await fs.readFile("data/library.json", "utf8")
+    );
+
+    const remote = await searchProviders(type, id);
+
+    const streams = [];
+
+    for (const item of local[`${type}:${id}`] || []) {
+        if (!validURL(item.url)) continue;
+
+        streams.push({
+            name: "Fusion",
+            title: item.title || "Biblioteca pessoal",
+            url: item.url
+        });
+    }
+
+    const hashes = new Set();
+    for (const item of remote) {
+        const entry = {
+            name: 'Fusion | ' + item.providerName,
+            title: String(item.title || item.description || item.name || 'Vídeo').slice(0,500)
+        };
+        if (validURL(item.url)) streams.push({...entry,url:item.url});
+        const source = remoteSource(item,type,id);
+        if (!source) continue;
+        const key = source.hash + ':' + source.fileIdx;
+        if (hashes.has(key)) continue;
+        hashes.add(key);
+        const token = sign({...source,exp:Date.now()+86400000});
+        streams.push({...entry,url:BASE+'/media/'+token+'/video'});
+    }
+
+    for (const item of registry) {
+        if (!item.enabled ||
+            item.type !== type ||
+            item.mediaId !== id) continue;
+
+        const token = sign({
+            sourceId: item.id,
+            exp: Date.now() + 24 * 60 * 60 * 1000
+        });
+
+        streams.push({
+            name: "Fusion | BitTorrent",
+            title: item.title || "Streaming progressivo",
+            url: `${BASE}/media/${token}/video`
+        });
+    }
+
+    const seen = new Set();
+
+    return streams.filter(item => {
+        if (seen.has(item.url)) return false;
+        seen.add(item.url);
+        return true;
+    });
+}
+
+module.exports = { getStreams, remoteSource };

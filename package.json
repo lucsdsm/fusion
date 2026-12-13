@@ -1,0 +1,16 @@
+{
+  "name": "fusion",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/server.js",
+  "scripts": {
+    "init": "node scripts/init.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node test.mjs"
+  },
+  "dependencies": {
+    "webtorrent": "^3.0.21",
+    "ipaddr.js": "1.9.1",
+    "fs-chunk-store": "5.0.1"
+  }
+}
