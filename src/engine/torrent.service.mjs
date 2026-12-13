@@ -10,6 +10,18 @@ import playbackLog from '../services/playback-log.js';
 
 const root=path.resolve('cache/downloads/dynamic');
 const limit=15*1024**3;
+const pieceLimit=16*1024**2;
+const gib=bytes=>(bytes/1024**3).toFixed(2)+' GiB';
+const mib=bytes=>(bytes/1024**2).toFixed(2)+' MiB';
+
+export function metadataProblems(t, budget) {
+    const problems=[];
+    if (!Number.isSafeInteger(t.length) || t.length<=0) problems.push('tamanho total do torrent inválido');
+    else if (t.length>budget) problems.push('tamanho total do torrent excede o limite disponível');
+    if (t.pieceLength>pieceLimit) problems.push('tamanho da peça excede 16 MiB');
+    if (t.files.some(f=>!Number.isSafeInteger(f.length)||f.length<0)) problems.push('tamanho de arquivo inválido nos metadados');
+    return problems;
+}
 let session, lastError, idle;
 let queue=Promise.resolve();
 function serialize(fn) {
@@ -82,7 +94,10 @@ export function acquire(source) {
         await fs.mkdir(root,{recursive:true,mode:0o700});
         const stats=await cache.getCacheStats();
         const budget=Math.min(limit-stats.bytes,(stats.availableDiskGB-5)*1024**3);
-        if (budget<=0) throw Object.assign(Error('Espaço insuficiente'),{status:507});
+        if (budget<=0) {
+            playbackLog.record(`Armazenamento insuficiente: cache lógico ${gib(stats.bytes)} de ${gib(limit)}; disco livre ${stats.availableDiskGB.toFixed(2)} GiB; reserva 5 GiB; limite disponível ${gib(budget)}.`);
+            throw Object.assign(Error('Espaço insuficiente'),{status:507});
+        }
         const input=source.hash || await fs.readFile(path.join('data/torrents',source.torrentFile));
         const client=new WebTorrent({utp:false,lsd:false,webSeeds:false,tracker:false,
             dht:{socket:socket()},natUpnp:false,natPmp:false,maxConns:35,
@@ -118,8 +133,10 @@ export function acquire(source) {
                 t._validAddr=addr=>valid(addr) && network.publicIP(addr.slice(0,addr.lastIndexOf(':')).replace(/^\[|\]$/g,''));
                 t.on('error',fail);
                 t.once('metadata',()=>{
-                    if (!Number.isSafeInteger(t.length) || t.length<=0 || t.length>budget ||
-                        t.pieceLength>16777216 || t.files.some(f=>!Number.isSafeInteger(f.length)||f.length<0)) {
+                    const problems=metadataProblems(t,budget);
+                    playbackLog.record(`Metadados: torrent ${Number.isFinite(t.length)?gib(t.length):'inválido'}; limite disponível ${gib(budget)}; cache lógico ${gib(stats.bytes)} de ${gib(limit)}; disco livre ${stats.availableDiskGB.toFixed(2)} GiB; reserva 5 GiB; peça ${Number.isFinite(t.pieceLength)?mib(t.pieceLength):'inválida'} (limite 16 MiB); arquivos ${t.files.length}.`);
+                    if (problems.length) {
+                        playbackLog.record('Metadados rejeitados: '+problems.join('; ')+'.');
                         fail(Object.assign(Error('Limite excedido'),{status:507}));
                         t.destroy();
                     }
