@@ -1,11 +1,9 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 
-const CACHE_DIR = path.resolve(__dirname, "../../cache");
+const CACHE_DIR = path.resolve("cache");
 
 async function directorySize(directory, totals) {
-
-
     const entries = await fs.readdir(directory, {
         withFileTypes: true
     }).catch(e=>{ if(e.code==="ENOENT") return []; throw e; });
@@ -22,8 +20,6 @@ async function directorySize(directory, totals) {
             totals.diskBytes += stat.blocks * 512;
         }
     }
-
-
 }
 
 async function getCacheStats() {
