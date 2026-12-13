@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import manifest from './src/manifest.js';
+assert.equal(manifest.name, 'Fusion');
 import {choose} from './src/engine/torrent.service.mjs';
 import {remoteSource} from './src/services/stream.service.js';
 import {sign,verify} from './src/services/media.service.js';
