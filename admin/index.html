@@ -397,8 +397,12 @@
         <div id="providers"></div>
     </section>
     <section class="log">
-        <h2>Diagnóstico de reprodução</h2>
-        <p class="sub">Últimos 50 eventos, mantidos em memória até o servidor reiniciar. Atualização automática.</p>
+        <div class="line">
+            <h2>Diagnóstico de reprodução</h2>
+            <button type="button" id="clear-playback-log">Limpar diagnóstico</button>
+        </div>
+        <p class="sub">Últimos 50 eventos em memória. Atualização automática.</p>
+        <p id="playback-log-status" role="status" hidden></p>
         <ol id="playback-log"><li>Aguardando eventos de reprodução.</li></ol>
     </section>
     <footer>
@@ -478,19 +482,46 @@
         const n = Math.max(0, Math.ceil((expiry - Date.now()) / 1000));
         put('metrics', n ? 'Limpeza em ' + Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0') : 'Finalizando sessão…');
     }
+    let logRevision = 0;
+    function renderPlaybackLog(playbackLog) {
+        const log = $('playback-log'); log.replaceChildren();
+        if (!playbackLog.length) { const li = document.createElement('li'); li.textContent = 'Aguardando eventos de reprodução.'; log.append(li) }
+        for (const event of playbackLog) {
+            const li = document.createElement('li'), time = document.createElement('time');
+            time.dateTime = event.time; time.textContent = new Date(event.time).toLocaleString('pt-BR');
+            li.append(time, document.createTextNode(event.message)); log.append(li);
+        }
+    }
+    const clearLogButton = $('clear-playback-log');
+    clearLogButton.onclick = async () => {
+        const status = $('playback-log-status');
+        clearLogButton.disabled = true;
+        status.hidden = true;
+        try {
+            const res = await fetch(base + 'playback-log/clear', {
+                method: 'POST',
+                headers: { 'X-Admin-Request': '1' },
+                signal: AbortSignal.timeout(8000)
+            });
+            if (!res.ok) throw Error();
+            logRevision++;
+            renderPlaybackLog([]);
+            status.textContent = 'Diagnóstico limpo.';
+        } catch {
+            status.textContent = 'Não foi possível limpar o diagnóstico.';
+        } finally {
+            status.hidden = false;
+            clearLogButton.disabled = false;
+        }
+    };
     async function update() {
+        const revision = logRevision;
         expiry = 0;
         try {
             const res = await fetch(base + 'stats', { cache: 'no-store', signal: AbortSignal.timeout(8000) });
             if (!res.ok) throw Error();
             const { streaming: s, cache: c, playbackLog = [] } = await res.json();
-            const log = $('playback-log'); log.replaceChildren();
-            if (!playbackLog.length) { const li = document.createElement('li'); li.textContent = 'Aguardando eventos de reprodução.'; log.append(li) }
-            for (const event of playbackLog) {
-                const li = document.createElement('li'), time = document.createElement('time');
-                time.dateTime = event.time; time.textContent = new Date(event.time).toLocaleString('pt-BR');
-                li.append(time, document.createTextNode(event.message)); log.append(li);
-            }
+            if (revision === logRevision) renderPlaybackLog(playbackLog);
             put('health', 'Online'); $('health').className = 'badge good';
             put('state', ({ idle: 'Sem sessão', preparing: 'Preparando', serving: 'Transmitindo', waiting: 'Em espera' })[s.state]);
             put('title', s.active ? s.title || 'Buscando metadados…' : s.lastError || 'Nenhuma mídia em reprodução.');

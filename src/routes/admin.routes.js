@@ -194,6 +194,16 @@ async function handleAdmin(req, res, pathname) {
     }
 
 
+    if (pathname === "/admin/playback-log/clear" && req.method === "POST") {
+        if (req.headers.origin !== require("../config").origin ||
+            req.headers["x-admin-request"] !== "1") {
+            return send(res, 403, {error: "Forbidden"});
+        }
+
+        require("../services/playback-log").clear();
+        return send(res, 200, {ok: true});
+    }
+
     if (
         pathname === "/admin/stats" &&
         req.method === "GET"

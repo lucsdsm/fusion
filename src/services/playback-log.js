@@ -7,4 +7,6 @@ function record(message) {
 
 function recent() { return events.slice().reverse(); }
 
-module.exports = {record, recent};
+function clear() { events.length = 0; }
+
+module.exports = {record, recent, clear};

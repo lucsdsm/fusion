@@ -57,6 +57,10 @@ assert.deepEqual(describeProbe([{...video,level:43}],mkv,'video.mkv').reasons,
 for(let i=0;i<55;i++) playbackLog.record('evento '+i);
 assert.equal(playbackLog.recent().length,50);
 assert.equal(playbackLog.recent()[0].message,'evento 54');
+playbackLog.clear();
+assert.deepEqual(playbackLog.recent(),[]);
+playbackLog.record('novo evento');
+assert.equal(playbackLog.recent()[0].message,'novo evento');
 const dir = await mkdtemp(join(tmpdir(), 'fusion-store-'));
 try {
     const storagePath = join(dir, 'pieces');
