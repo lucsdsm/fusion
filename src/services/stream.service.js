@@ -21,6 +21,24 @@ function remoteSource(item,type,id) {
     return {hash:hash.toLowerCase(), fileIdx:idx, provider:item.providerId, type,id};
 }
 
+function seederLabel(item) {
+    const candidates = [
+        item.seeders,
+        item.seeds,
+        item.behaviorHints?.seeders,
+        ...[item.title, item.description, item.name].map(text =>
+            typeof text === 'string'
+                ? /(?:👤\s*|\b(?:seeders|seeds|semeadores)\s*:\s*)(\d+)(?![\d.,])/iu.exec(text)?.[1]
+                : undefined)
+    ];
+    for (const value of candidates) {
+        if (typeof value !== 'number' && !(typeof value === 'string' && /^\d+$/.test(value))) continue;
+        const count = Number(value);
+        if (Number.isSafeInteger(count) && count >= 0) return 'Seeders: ' + count;
+    }
+    return 'Seeders: não informado';
+}
+
 async function getStreams(type, id) {
     const registry = JSON.parse(
         await fs.readFile(
@@ -59,7 +77,11 @@ async function getStreams(type, id) {
         if (hashes.has(key)) continue;
         hashes.add(key);
         const token = sign({...source,exp:Date.now()+86400000});
-        streams.push({...entry,url:BASE+'/media/'+token+'/video'+streamSuffix(source,item.behaviorHints?.filename || item.title)});
+        streams.push({
+            ...entry,
+            title: seederLabel(item) + '\n' + entry.title,
+            url: BASE+'/media/'+token+'/video'+streamSuffix(source,item.behaviorHints?.filename || item.title)
+        });
     }
 
     for (const item of registry) {
@@ -74,7 +96,7 @@ async function getStreams(type, id) {
 
         streams.push({
             name: "BitTorrent",
-            title: item.title || "Streaming progressivo",
+            title: seederLabel(item) + "\n" + (item.title || "Streaming progressivo"),
             url: `${BASE}/media/${token}/video${streamSuffix({sourceId:item.id},item.title)}`
         });
     }
@@ -88,4 +110,4 @@ async function getStreams(type, id) {
     });
 }
 
-module.exports = { getStreams, remoteSource };
+module.exports = { getStreams, remoteSource, seederLabel };

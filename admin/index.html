@@ -213,6 +213,10 @@
         gap: 6px
     }
 
+    .provider .actions {
+        flex-wrap: wrap
+    }
+
     button,
     input {
         font: inherit;
@@ -419,7 +423,7 @@
         <label>Nome<input id="name" required maxlength="100" autofocus placeholder="Minha fonte"></label>
         <label>URL do manifesto<input type="url" id="url" required placeholder="https://exemplo.com/manifest.json"
                 autocomplete="off"></label>
-        <p class="sub">Ao adicionar, você autoriza as consultas a este provedor.</p>
+        <p class="sub">Ao salvar, você autoriza as consultas a este provedor.</p>
         <p id="error" role="alert"></p>
         <div class="actions"><button type="button" id="cancel">Cancelar</button><button class="primary"
                 id="save">Adicionar</button></div>
@@ -429,7 +433,17 @@
     const $ = id => document.getElementById(id);
     const put = (id, value) => $(id).textContent = value;
     const base = location.pathname.replace(/\/$/, '') + '/';
-    $('new').onclick = () => { put('error', ''); $('modal').showModal() };
+    let editingProvider = null;
+    function openProviderForm(provider = null) {
+        editingProvider = provider;
+        put('heading', provider ? 'Editar provedor' : 'Adicionar provedor');
+        put('save', provider ? 'Salvar' : 'Adicionar');
+        $('name').value = provider?.name ?? '';
+        $('url').value = provider?.url ?? '';
+        put('error', '');
+        $('modal').showModal();
+    }
+    $('new').onclick = () => openProviderForm();
     $('cancel').onclick = () => $('modal').close();
     function button(label, fn, style = '') {
         const b = document.createElement('button');
@@ -441,7 +455,7 @@
         const list = $('providers');
         list.replaceChildren();
         if (!items.length) list.append('Nenhum provedor cadastrado.');
-        for (const p of items) {
+        for (const [index, p] of items.entries()) {
             const row = document.createElement('div'), identity = document.createElement('div');
             row.className = 'provider'; identity.className = 'identity';
             const name = document.createElement('strong'), domain = document.createElement('small');
@@ -452,13 +466,19 @@
             status.className = 'badge' + (p.enabled ? ' good' : '');
             status.textContent = p.enabled ? 'Habilitado' : 'Desativado';
             actions.className = 'actions';
-            actions.append(button(p.enabled ? 'Desativar' : 'Ativar', () => request({ action: 'toggle', id: p.id })),
+            const up = button('Subir', () => request({ action: 'move', id: p.id, direction: -1 }));
+            const down = button('Descer', () => request({ action: 'move', id: p.id, direction: 1 }));
+            up.disabled = index === 0;
+            down.disabled = index === items.length - 1;
+            up.setAttribute('aria-label', 'Subir ' + p.name);
+            down.setAttribute('aria-label', 'Descer ' + p.name);
+            actions.append(up, down, button('Editar', () => openProviderForm(p)), button(p.enabled ? 'Desativar' : 'Ativar', () => request({ action: 'toggle', id: p.id })),
                 button('Excluir', () => { if (confirm('Excluir o provedor ' + p.name + '?')) request({ action: 'delete', id: p.id }) }, 'danger'));
             row.append(identity, status, actions); list.append(row);
         }
     }
     async function request(body) {
-        const controls = document.querySelectorAll('#providers button,#save,#new');
+        const controls = document.querySelectorAll('#providers button:not(:disabled),#save,#new');
         controls.forEach(b => b.disabled = true);
         put('message', ''); put('error', '');
         try {
@@ -466,11 +486,19 @@
             const data = await res.json();
             if (!res.ok) throw Error(data.error || 'Falha na operação');
             render(data);
-            if (body?.action === 'add') { $('form').reset(); $('modal').close() }
+            if (body?.action === 'add' || body?.action === 'edit') $('modal').close();
         } catch (e) { put($('modal').open ? 'error' : 'message', e.message) }
         finally { controls.forEach(b => b.disabled = false) }
     }
-    $('form').onsubmit = e => { e.preventDefault(); request({ action: 'add', name: $('name').value.trim(), url: $('url').value.trim() }) };
+    $('form').onsubmit = e => {
+        e.preventDefault();
+        request({
+            action: editingProvider ? 'edit' : 'add',
+            id: editingProvider?.id,
+            name: $('name').value.trim(),
+            url: $('url').value.trim()
+        });
+    };
     const number = n => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
     function bytes(n) {
         const i = Math.min(3, Math.floor(Math.log(Math.max(1, n)) / Math.log(1024)));

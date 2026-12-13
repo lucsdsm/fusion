@@ -131,13 +131,16 @@ async function handleAdmin(req, res, pathname) {
             let providers = await readProviders();
 
             if (!body) return send(res,400,{error:"Dados inválidos"});
-            if (body.action === "add") {
+            if (body.action === "add" || body.action === "edit") {
+                const editing = body.action === "edit";
+                const provider = editing && providers.find(p => p.id === body.id);
+                if (editing && !provider) return send(res, 404, {error: "Provedor não encontrado"});
                 let url;
 
                 try {
                     url = new URL(body.url);
-                    await require('../services/network').resolvePublic(url);
-                    if (providers.some(p=>p.url===url.href)) throw Error();
+                    if (providers.some(p => p.id !== provider?.id && p.url === url.href)) throw Error();
+                    if (url.href !== provider?.url) await require('../services/network').resolvePublic(url);
                 } catch {
                     return send(res, 400, {
                         error: "URL duplicada ou inválida. Use HTTPS público na porta 443."
@@ -152,19 +155,30 @@ async function handleAdmin(req, res, pathname) {
                     typeof body.name !== "string" ||
                     !body.name.trim() ||
                     body.name.length > 100 ||
-                    providers.length >= 50
+                    (!editing && providers.length >= 50)
                 ) {
                     return send(res, 400, {
                         error: "Provedor invalido"
                     });
                 }
 
-                providers.push({
+                const changes = {name: body.name.trim(), url: url.href};
+                if (editing) Object.assign(provider, changes);
+                else providers.push({
                     id: crypto.randomUUID(),
-                    name: body.name.trim(),
-                    url: url.href,
+                    ...changes,
                     approved: true, enabled: true
                 });
+
+            } else if (body.action === "move") {
+                const index = providers.findIndex(p => p.id === body.id);
+                if (index < 0) return send(res, 404, {error: "Provedor não encontrado"});
+                if (body.direction !== -1 && body.direction !== 1) {
+                    return send(res, 400, {error: "Direção inválida"});
+                }
+                const destination = index + body.direction;
+                if (destination < 0 || destination >= providers.length) return send(res, 200, providers);
+                [providers[index], providers[destination]] = [providers[destination], providers[index]];
 
             } else if (body.action === "toggle") {
                 providers = providers.map(p =>

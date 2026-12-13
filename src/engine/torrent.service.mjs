@@ -64,6 +64,46 @@ async function close() {
     await fs.rm(root,{recursive:true,force:true,maxRetries:3});
 }
 
+function expire(s, duration) {
+    clearTimeout(idle);
+    const expiresAt=s.expiresAt=Date.now()+duration;
+    idle=setTimeout(()=>{
+        serialize(async()=>{
+            if (s===session && !s.requests && s.expiresAt===expiresAt) await close();
+        }).catch(()=>{lastError='Erro de limpeza';});
+    },duration).unref();
+}
+
+async function prepareVideo(s) {
+    clearTimeout(idle);
+    s.expiresAt=null;
+    try {
+        s.codec=await probe(s.file,s.torrent);
+        if (s.failed) throw Error('Sessão encerrada');
+        s.retryUntil=null;
+        lastError=null;
+        return lease(s);
+    } catch(err) {
+        if (err.code==='PROBE_TIMEOUT') {
+            playbackLog.record('Falha na etapa análise do arquivo: análise excedeu o tempo limite.');
+            lastError='Análise excedeu o tempo limite';
+            s.retryUntil ??= Date.now()+120000;
+            const remaining=s.retryUntil-Date.now();
+            if (!s.failed && !s.torrent.destroyed && remaining>0) {
+                expire(s,remaining);
+                playbackLog.record('Sessão e peças mantidas temporariamente para nova tentativa da mesma fonte.');
+                throw err;
+            }
+        } else {
+            lastError=err.status===415?'Arquivo ou codec incompatível':'Falha de rede ou análise';
+            const reason=err.status===415?'formato rejeitado':err.code==='ENOENT'?'FFprobe indisponível':'falha de rede ou análise';
+            playbackLog.record('Falha na etapa análise do arquivo: '+reason+'.');
+        }
+        await close();
+        throw err;
+    }
+}
+
 function lease(s) {
     clearTimeout(idle);
     s.expiresAt=null;
@@ -78,17 +118,20 @@ function lease(s) {
                 .catch(()=>{lastError='Erro de limpeza';});
         }
         if (failed) cleanup();
-        else {
-            s.expiresAt=Date.now()+600000;
-            idle=setTimeout(cleanup,600000).unref();
-        }
+        else expire(s,600000);
     }};
 }
 
 export function acquire(source) {
     return serialize(async()=>{
         const identity=JSON.stringify([source.hash||source.torrentFile,source.fileIdx,source.id]);
-        if (session?.identity===identity && !session.failed) return lease(session);
+        if (session?.identity===identity && !session.failed && !session.torrent.destroyed) {
+            if (session.codec) return lease(session);
+            if (Date.now()<session.retryUntil) {
+                playbackLog.record('Nova análise da mesma fonte, reaproveitando as peças em cache.');
+                return prepareVideo(session);
+            }
+        }
         if (session?.requests) throw Object.assign(Error('Ocupado'),{status:409});
         await close();
         await fs.mkdir(root,{recursive:true,mode:0o700});
@@ -104,7 +147,6 @@ export function acquire(source) {
             downloadLimit:5*1024**2,uploadLimit:512*1024});
         const s=session={identity,client,requests:0};
         playbackLog.record('Iniciando busca de metadados do torrent.');
-        let stage='metadados';
         lastError=null;
         try {
             s.file=await new Promise((resolve,reject)=>{
@@ -154,17 +196,15 @@ export function acquire(source) {
                     }
                 });
             });
-            stage='análise do arquivo';
-            playbackLog.record('Arquivo de vídeo selecionado; iniciando análise de formato.');
-            s.codec=await probe(s.file);
-            if (s.failed) throw Error('Sessão encerrada');
-            return lease(s);
         } catch(err) {
-            playbackLog.record('Falha na etapa '+stage+': '+(err.status===415 ? (stage==='metadados'?'arquivo ausente ou episódio ambíguo':'formato rejeitado') : err.status===507?'limite de armazenamento':err.killed?'análise excedeu o tempo limite':err.code==='ENOENT'?'FFprobe indisponível ou arquivo ausente':'falha de rede, metadados ou análise')+'.');
+            const reason=err.status===415?'arquivo ausente ou episódio ambíguo':err.status===507?'limite de armazenamento':'falha de rede ou metadados';
+            playbackLog.record('Falha na etapa metadados: '+reason+'.');
             lastError=({415:'Arquivo ou codec incompatível',507:'Limite de armazenamento'})[err.status] || 'Falha de metadados, rede ou análise';
             await close();
             throw err;
         }
+        playbackLog.record('Arquivo de vídeo selecionado; iniciando análise de formato.');
+        return prepareVideo(s);
     });
 }
 

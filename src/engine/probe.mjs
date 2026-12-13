@@ -34,7 +34,7 @@ export function describeProbe(streams, format, name) {
 }
 
 // Permit seeks to the MP4 index without downloading the entire file.
-export async function probe(file) {
+export async function probe(file, torrent) {
     const route = '/'+randomUUID();
     const server = http.createServer((req,res)=>{
         const range = /^bytes=(\d+)-$/.exec(req.headers.range || '');
@@ -47,10 +47,22 @@ export async function probe(file) {
         res.setHeader('Content-Length',file.length-start);
         if (range) res.setHeader('Content-Range','bytes '+start+'-'+(file.length-1)+'/'+file.length);
         res.writeHead(range ? 206 : 200);
+        const started=performance.now();
+        let firstByte, bytes=0;
+        let input;
+        res.once('close',()=>{
+            input?.destroy();
+            const elapsed=Math.round(performance.now()-started);
+            playbackLog.record(`Leitura FFprobe: bytes ${start}–${file.length-1}; primeiro byte ${firstByte==null?'não recebido':firstByte+' ms'}; ${bytes} bytes lidos em ${elapsed} ms.`);
+        });
         try {
-            const input=file.createReadStream({start});
-            res.on('close',()=>input.destroy());
-            input.on('error',()=>res.destroy()).pipe(res);
+            input=file.createReadStream({start});
+            input.once('error',()=>res.destroy());
+            input.on('data',chunk=>{
+                firstByte ??= Math.round(performance.now()-started);
+                bytes+=chunk.length;
+            });
+            input.pipe(res);
         } catch { res.destroy(); }
     });
     await new Promise((ok,fail)=>server.once('error',fail).listen(0,'127.0.0.1',ok));
@@ -70,6 +82,12 @@ export async function probe(file) {
         }
         playbackLog.record('Análise de formato aprovada.');
         return result.codec;
+    } catch (error) {
+        if (error.killed && error.signal==='SIGKILL') {
+            playbackLog.record(`Tempo limite do FFprobe: ${torrent.numPeers} pares conectados; vídeo em cache: ${file.downloaded} bytes.`);
+            error.code='PROBE_TIMEOUT';
+        }
+        throw error;
     } finally {
         server.close();
         server.closeAllConnections();
