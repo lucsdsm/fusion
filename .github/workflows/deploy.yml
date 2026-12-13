@@ -1,0 +1,49 @@
+name: Deploy do Fusion
+on:
+  push:
+    branches: [main]
+permissions:
+  id-token: write
+concurrency:
+  group: fusion-producao
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Publicar e verificar a versão na Oracle
+        env:
+          DEPLOY_URL: https://lucsdsm.com.br/nuvio/_deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          deploy_request() {
+            local token
+            token=$(curl --fail --silent --show-error --max-time 15 \
+              -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=fusion-oracle-deploy" | jq -er .value)
+            curl --silent --show-error --max-time 15 --output /dev/null \
+              --write-out '%{http_code}' -X "$1" -H "Authorization: Bearer $token" "$DEPLOY_URL"
+          }
+          for attempt in {1..20}; do
+            status=$(deploy_request POST)
+            case "$status" in
+              200) echo "Commit $GITHUB_SHA já publicado."; exit 0 ;;
+              202) break ;;
+              429) sleep 10 ;;
+              *) echo "Solicitação recusada (HTTP $status)."; exit 1 ;;
+            esac
+          done
+          [[ $status == 202 ]]
+          for attempt in {1..54}; do
+            sleep 10
+            status=$(deploy_request GET)
+            case "$status" in
+              200) echo "Commit $GITHUB_SHA publicado."; exit 0 ;;
+              202) continue ;;
+              *) echo "Falha ao publicar o commit (HTTP $status)."; exit 1 ;;
+            esac
+          done
+          echo "Tempo limite de publicação excedido."
+          exit 1

@@ -37,6 +37,6 @@ Alterações de dependências devem incluir `package.json` e `package-lock.json`
 
 ## Publicação
 
-A VM consulta a branch `main` a cada minuto. Após instalar dependências com scripts desabilitados e reconstruir apenas node-datachannel e executar os testes em uma área isolada, ela troca a versão e verifica a saúde da API. Uma falha de inicialização restaura a versão anterior. O deploy reinicia o serviço e interrompe sessões em andamento. Dados persistentes não são revertidos.
+Um push na branch `main` dispara o workflow **Deploy do Fusion** no GitHub Actions. O workflow usa um token OIDC de curta duração para solicitar a implantação na VM e acompanha o resultado pela aba Actions. Após instalar dependências com scripts desabilitados e reconstruir apenas node-datachannel e executar os testes em uma área isolada, ela troca a versão e verifica a saúde da API. Uma falha de inicialização restaura a versão anterior. O deploy reinicia o serviço e interrompe sessões em andamento. Dados persistentes não são revertidos.
 
-Faça push apenas de código revisado. Quem pode alterar a main pode executar código com acesso aos dados da aplicação. Para desfazer uma alteração publicada, use `git revert` e envie o novo commit. O serviço de implantação é administrado separadamente na VM.
+Faça push apenas de código revisado. Quem pode alterar a main pode executar código com acesso aos dados da aplicação. Para desfazer uma alteração publicada, use `git revert` e envie o novo commit. O serviço de implantação e a configuração da produção ficam na VM.
