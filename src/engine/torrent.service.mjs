@@ -1,5 +1,5 @@
 import WebTorrent from 'webtorrent';
-import Storage from 'fs-chunk-store';
+import PieceStore from './piece-store.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import dgram from 'node:dgram';
@@ -14,11 +14,11 @@ const pieceLimit=16*1024**2;
 const gib=bytes=>(bytes/1024**3).toFixed(2)+' GiB';
 const mib=bytes=>(bytes/1024**2).toFixed(2)+' MiB';
 
-export function metadataProblems(t, budget) {
+export function metadataProblems(t) {
     const problems=[];
     if (!Number.isSafeInteger(t.length) || t.length<=0) problems.push('tamanho total do torrent inválido');
-    else if (t.length>budget) problems.push('tamanho total do torrent excede o limite disponível');
-    if (t.pieceLength>pieceLimit) problems.push('tamanho da peça excede 16 MiB');
+    if (!Number.isSafeInteger(t.pieceLength) || t.pieceLength<=0) problems.push('tamanho da peça inválido');
+    else if (t.pieceLength>pieceLimit) problems.push('tamanho da peça excede 16 MiB');
     if (t.files.some(f=>!Number.isSafeInteger(f.length)||f.length<0)) problems.push('tamanho de arquivo inválido nos metadados');
     return problems;
 }
@@ -117,24 +117,36 @@ export function acquire(source) {
                     serialize(async()=>{ if (session===s) await close(); }).catch(()=>{lastError='Erro de limpeza';});
                 }
                 client.on('error',fail);
-                // A single sparse file keeps torrent paths out of the filesystem.
-                class Store extends Storage {
-                    constructor(size,opts) {
-                        super(size,{path:path.join(root,'pieces'),length:opts.length});
+                let store, file;
+                class Store extends PieceStore {
+                    constructor(size) {
+                        super(size);
+                        store=this;
                     }
                 }
-                const t=s.torrent=client.add(input,{path:root,store:Store,storeCacheSlots:2,deselect:true},ready=>{
+                const t=s.torrent=client.add(input,{path:root,store:Store,storeCacheSlots:2,deselect:true},()=>{
                     clearTimeout(timer);
-                    const f=choose(ready.files,source);
-                    if (!f) reject(Object.assign(Error('Arquivo ausente ou ambíguo'),{status:415}));
-                    else resolve(f);
+                    resolve(file);
                 });
                 const valid=t._validAddr.bind(t);
                 t._validAddr=addr=>valid(addr) && network.publicIP(addr.slice(0,addr.lastIndexOf(':')).replace(/^\[|\]$/g,''));
                 t.on('error',fail);
                 t.once('metadata',()=>{
-                    const problems=metadataProblems(t,budget);
+                    const problems=metadataProblems(t);
                     playbackLog.record(`Metadados: torrent ${Number.isFinite(t.length)?gib(t.length):'inválido'}; limite disponível ${gib(budget)}; cache lógico ${gib(stats.bytes)} de ${gib(limit)}; disco livre ${stats.availableDiskGB.toFixed(2)} GiB; reserva 5 GiB; peça ${Number.isFinite(t.pieceLength)?mib(t.pieceLength):'inválida'} (limite 16 MiB); arquivos ${t.files.length}.`);
+                    if (!problems.length) {
+                        file=choose(t.files,source);
+                        if (!file) {
+                            fail(Object.assign(Error('Arquivo ausente ou ambíguo'),{status:415}));
+                            t.destroy();
+                            return;
+                        }
+                        if (!store.configure(file,t.length,budget,path.join(root,'pieces'))) {
+                            problems.push('peças do vídeo selecionado excedem o limite disponível ou têm intervalo inválido');
+                        } else {
+                            playbackLog.record(`Vídeo selecionado: ${gib(file.length)}; peças necessárias no cache: ${gib(store.storage.length)}.`);
+                        }
+                    }
                     if (problems.length) {
                         playbackLog.record('Metadados rejeitados: '+problems.join('; ')+'.');
                         fail(Object.assign(Error('Limite excedido'),{status:507}));

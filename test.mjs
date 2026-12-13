@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import manifest from './src/manifest.js';
 assert.equal(manifest.name, 'Fusion');
 import {choose,metadataProblems} from './src/engine/torrent.service.mjs';
+import {mkdtemp, rm, stat} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {promisify} from 'node:util';
+import PieceStore from './src/engine/piece-store.mjs';
 import {remoteSource} from './src/services/stream.service.js';
 import {sign,verify} from './src/services/media.service.js';
 import {publicIP,validURL} from './src/services/network.js';
@@ -15,10 +20,9 @@ assert.equal(choose(files,{fileIdx:0}),null);
 assert.equal(choose(files,{fileIdx:2}),files[2]);
 assert.equal(choose(files,{fileIdx:9}),null);
 const metadata={length:100,pieceLength:1024,files:[{length:100}]};
-assert.deepEqual(metadataProblems(metadata,100),[]);
-assert.deepEqual(metadataProblems(metadata,99),['tamanho total do torrent excede o limite disponível']);
-assert.deepEqual(metadataProblems({...metadata,pieceLength:16*1024**2+1},100),['tamanho da peça excede 16 MiB']);
-assert.deepEqual(metadataProblems({...metadata,length:0,files:[{length:-1}]},100),['tamanho total do torrent inválido','tamanho de arquivo inválido nos metadados']);
+assert.deepEqual(metadataProblems(metadata),[]);
+assert.deepEqual(metadataProblems({...metadata,pieceLength:16*1024**2+1}),['tamanho da peça excede 16 MiB']);
+assert.deepEqual(metadataProblems({...metadata,length:0,files:[{length:-1}]}),['tamanho total do torrent inválido','tamanho de arquivo inválido nos metadados']);
 const item={infoHash:'A'.repeat(40),fileIdx:0,providerId:'test'};
 assert.equal(remoteSource(item,'movie','tt1').fileIdx,0);
 assert.equal(remoteSource({...item,fileIdx:-1}),null);
@@ -37,4 +41,33 @@ assert(rejected.reasons.includes('codec de áudio não aceito'));
 for(let i=0;i<55;i++) playbackLog.record('evento '+i);
 assert.equal(playbackLog.recent().length,50);
 assert.equal(playbackLog.recent()[0].message,'evento 54');
+const dir = await mkdtemp(join(tmpdir(), 'fusion-store-'));
+try {
+    const storagePath = join(dir, 'pieces');
+    const GiB = 1024 ** 3;
+    const pack = new PieceStore(8 * 1024 ** 2);
+    assert(pack.configure({offset: 16 * GiB, length: GiB}, 18 * GiB, 15 * GiB, storagePath));
+    assert.equal(pack.storage.length, GiB);
+    await promisify(pack.close.bind(pack))();
+
+    const store = new PieceStore(8);
+    const file = {offset: 17, length: 10};
+    assert.equal(store.configure(file, 27, 10, storagePath), false);
+    assert(store.configure(file, 27, 11, storagePath));
+    const put = promisify(store.put.bind(store));
+    const get = promisify(store.get.bind(store));
+    try {
+        await assert.rejects(put(1, Buffer.alloc(8)), /fora do arquivo/);
+        await assert.rejects(put(4, Buffer.alloc(8)), /fora do arquivo/);
+        await put(2, Buffer.from('abcdefgh'));
+        await put(3, Buffer.from('ijk'));
+        assert.equal(Buffer.from(await get(2, {offset: 1, length: 3})).toString(), 'bcd');
+        assert.equal(Buffer.from(await get(3)).toString(), 'ijk');
+        assert.equal((await stat(storagePath)).size, 11);
+    } finally {
+        await promisify(store.close.bind(store))();
+    }
+} finally {
+    await rm(dir, {recursive: true, force: true});
+}
 console.log('OK');
