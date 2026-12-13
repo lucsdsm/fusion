@@ -16,6 +16,25 @@ Abra http://127.0.0.1:3005/admin com o usuário `admin` e a senha de `data/admin
 
 As chaves, os provedores, a biblioteca e o cache ficam fora do Git. Não publique URLs autenticadas, arquivos de configuração locais nem logs. O painel gerencia provedores diretamente no ambiente em uso.
 
+## Trabalhar no PC
+
+```sh
+git clone https://github.com/lucsdsm/fusion.git
+cd fusion
+```
+
+Execute a instalação local acima. Antes de editar, atualize a cópia com `git pull --ff-only`. Para publicar, selecione os arquivos alterados e confira o conteúdo antes de enviar.
+
+```sh
+npm test
+git add src admin
+git diff --cached
+git commit -m "Atualiza o Fusion"
+git push origin main
+```
+
+Alterações de dependências devem incluir `package.json` e `package-lock.json`. O arquivo `.env.example` contém somente exemplos. Guarde os valores reais em `.env` ou na configuração privada do serviço.
+
 ## Publicação
 
 A VM consulta a branch `main` a cada minuto. Após instalar dependências com scripts desabilitados e reconstruir apenas node-datachannel e executar os testes em uma área isolada, ela troca a versão e verifica a saúde da API. Uma falha de inicialização restaura a versão anterior. O deploy reinicia o serviço e interrompe sessões em andamento. Dados persistentes não são revertidos.
